@@ -4,10 +4,10 @@ namespace Dashed\DashedEcommerceChannable\Commands;
 
 use Throwable;
 use Illuminate\Console\Command;
-use Dashed\DashedEcommerceCore\Models\Product;
 use Dashed\DashedCore\Models\Customsetting;
-use Dashed\DashedEcommerceChannable\Classes\DailyTask;
+use Dashed\DashedEcommerceCore\Models\Product;
 use Dashed\DashedEcommerceChannable\Classes\Channable;
+use Dashed\DashedEcommerceChannable\Classes\DailyTask;
 use Dashed\DashedEcommerceChannable\Classes\FeedExclusions;
 
 class SyncStockFromChannableCommand extends Command
