@@ -1,9 +1,14 @@
 {
+    ":aantal producten naar Channable gestuurd.": ":aantal producten naar Channable gestuurd.",
+    ":aantal regels geschreven.": ":aantal regels geschreven.",
     "Channable": "Channable",
     "Channable API key": "Channable API key",
     "Channable company ID": "Channable company ID",
     "Channable feed aanzetten": "Channable feed aanzetten",
     "Channable project ID": "Channable project ID",
+    "Channable-feed bijwerken": "Channable-feed bijwerken",
+    "Channable-feed vernieuwen": "Channable-feed vernieuwen",
+    "Channable-feed vernieuwen met producten": "Channable-feed vernieuwen met producten",
     "De Channable instellingen zijn opgeslagen": "De Channable instellingen zijn opgeslagen",
     "De JSON feed wordt op de achtergrond vernieuwd": "De JSON feed wordt op de achtergrond vernieuwd",
     "Feed schrijven: :done van :total regels": "Feed schrijven: :done van :total regels",
@@ -20,6 +25,7 @@
     "Refresh JSON feed": "Refresh JSON feed",
     "Refresh JSON feed met producten": "Refresh JSON feed met producten",
     "Vastgelopen: al :minutes minuten geen voortgang": "Vastgelopen: al :minutes minuten geen voortgang",
+    "Voorraad naar Channable sturen": "Voorraad naar Channable sturen",
     "Voorraad vanuit webshop naar Channable syncen": "Voorraad vanuit webshop naar Channable syncen",
     "Wacht in de wachtrij": "Wacht in de wachtrij",
     "klaar na :duration": "klaar na :duration"

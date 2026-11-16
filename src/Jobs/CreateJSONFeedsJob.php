@@ -7,11 +7,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use Dashed\DashedCore\Classes\Locales;
 use Illuminate\Queue\SerializesModels;
+use Dashed\DashedCore\Models\BackgroundTask;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Dashed\DashedEcommerceChannable\Classes\FeedTask;
 use Dashed\DashedEcommerceChannable\Classes\FeedProgress;
 use Dashed\DashedEcommerceChannable\Classes\FeedExclusions;
 
@@ -53,7 +55,11 @@ class CreateJSONFeedsJob implements ShouldQueue
         // Updates from here on need a new run.
         Cache::forget(self::PENDING_KEY);
 
-        $tracked = FeedProgress::claim();
+        // A retry of the job that took over a refresh from the settings page
+        // keeps reporting into it; otherwise the progress bar would stand
+        // still until it went stale.
+        $jobId = $this->job?->uuid();
+        $tracked = FeedProgress::claim($jobId) || ($jobId !== null && FeedProgress::ownedBy($jobId));
         $locales = collect(Locales::getLocales())->map(fn ($locale) => $locale['id'] ?? $locale)->values()->all();
         $fingerprint = $this->fingerprint($locales);
 
@@ -65,13 +71,17 @@ class CreateJSONFeedsJob implements ShouldQueue
             FeedProgress::running($fingerprint['rows']);
         }
 
+        $task = FeedTask::forJob($tracked, $fingerprint['rows']);
+
         $disk = Storage::disk('dashed');
 
         foreach ($locales as $localeId) {
-            $this->writeLocale($disk, $localeId, $tracked);
+            $this->writeLocale($disk, $localeId, $tracked, $task);
         }
 
         Cache::forever(self::FINGERPRINT_KEY, $fingerprint);
+
+        $task?->finish(__(':aantal regels geschreven.', ['aantal' => $fingerprint['rows']]));
 
         if ($tracked) {
             FeedProgress::done();
@@ -82,7 +92,7 @@ class CreateJSONFeedsJob implements ShouldQueue
      * Builds the feed in a temporary file and uploads it in one go: appending
      * to an S3 object downloads and re-uploads the whole file every time.
      */
-    private function writeLocale(Filesystem $disk, string $localeId, bool $tracked): void
+    private function writeLocale(Filesystem $disk, string $localeId, bool $tracked, ?BackgroundTask $task = null): void
     {
         $stream = fopen('php://temp/maxmemory:' . (8 * 1024 * 1024), 'w+b');
         fwrite($stream, '[');
@@ -90,7 +100,7 @@ class CreateJSONFeedsJob implements ShouldQueue
 
         $this->feedRows([$localeId])
             ->select('feed.product_id', 'feed.payload')
-            ->chunkById(2000, function ($rows) use ($stream, &$first, $tracked) {
+            ->chunkById(2000, function ($rows) use ($stream, &$first, $tracked, $task) {
                 foreach ($rows as $row) {
                     if (empty($row->payload)) {
                         continue;
@@ -103,6 +113,8 @@ class CreateJSONFeedsJob implements ShouldQueue
                 if ($tracked) {
                     FeedProgress::advance($rows->count());
                 }
+
+                FeedTask::advance($task, $rows->count());
             }, 'feed.product_id', 'product_id');
 
         fwrite($stream, ']');
@@ -151,6 +163,14 @@ class CreateJSONFeedsJob implements ShouldQueue
             'trace' => $exception->getTraceAsString(),
         ]);
 
-        FeedProgress::failedIfRunning($exception->getMessage());
+        // Only the job that owns the refresh from the settings page may mark
+        // it as failed; a parallel scheduled run failing says nothing about it.
+        $owned = FeedProgress::ownedBy($this->job?->uuid());
+
+        FeedTask::fail($exception, $owned);
+
+        if ($owned) {
+            FeedProgress::failed($exception->getMessage());
+        }
     }
 }

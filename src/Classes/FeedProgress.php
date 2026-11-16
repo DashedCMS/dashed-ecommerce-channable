@@ -66,10 +66,12 @@ class FeedProgress
     /**
      * Lets a feed job take over a queued run from the settings page. Only one
      * job wins, so a parallel rebuild never reports into the same progress.
+     * The id of the winning job is kept, so a retry of that job can pick the
+     * run up again (see ownedBy()).
      */
-    public static function claim(): bool
+    public static function claim(?string $jobId = null): bool
     {
-        return Cache::lock(self::CACHE_KEY . '-lock', 10)->block(5, function () {
+        return Cache::lock(self::CACHE_KEY . '-lock', 10)->block(5, function () use ($jobId) {
             $progress = self::get();
 
             if (($progress['status'] ?? null) !== 'queued' || self::isStale($progress)) {
@@ -77,10 +79,32 @@ class FeedProgress
             }
 
             $progress['status'] = 'running';
+            $progress['job_id'] = $jobId;
             self::put($progress);
 
             return true;
         });
+    }
+
+    /**
+     * Whether the running refresh belongs to this job: true for a retry of
+     * the job that claimed it, false for any other feed job running at the
+     * same time. Without a job id (no queue job) the old rule applies: any
+     * running refresh counts.
+     */
+    public static function ownedBy(?string $jobId): bool
+    {
+        $progress = self::get();
+
+        if (($progress['status'] ?? null) !== 'running' || self::isStale($progress)) {
+            return false;
+        }
+
+        if ($jobId === null || ($progress['job_id'] ?? null) === null) {
+            return $jobId === null;
+        }
+
+        return $progress['job_id'] === $jobId;
     }
 
     public static function running(int $rowsTotal): void

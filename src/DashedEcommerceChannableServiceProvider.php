@@ -7,6 +7,7 @@ use Spatie\LaravelPackageTools\Package;
 use Illuminate\Console\Scheduling\Schedule;
 use Dashed\DashedEcommerceCore\Models\Order;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
+use Dashed\DashedEcommerceChannable\Classes\FeedTask;
 use Dashed\DashedEcommerceChannable\Classes\FeedProgress;
 use Dashed\DashedEcommerceChannable\Models\ChannableOrder;
 use Dashed\DashedEcommerceChannable\Jobs\CreateJSONFeedsJob;
@@ -42,7 +43,13 @@ class DashedEcommerceChannableServiceProvider extends PackageServiceProvider
         Event::listen(ProductInformationUpdatedEvent::class, function () {
             // During a refresh with products from the settings page the feed
             // is written once, after the last product group is done.
-            match (FeedProgress::groupDone()) {
+            $result = FeedProgress::groupDone();
+
+            if ($result !== 'none') {
+                FeedTask::groupsDone();
+            }
+
+            match ($result) {
                 'last' => CreateJSONFeedsJob::dispatch(true)->onQueue('ecommerce'),
                 'counted' => null,
                 default => CreateJSONFeedsJob::dispatchDebounced(),

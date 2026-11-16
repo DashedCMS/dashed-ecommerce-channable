@@ -237,13 +237,16 @@ class Channable
         }
     }
 
-    public static function syncStock()
+    /**
+     * @param  callable(int): void|null  $afterChunk  Called with the number of products after each chunk.
+     */
+    public static function syncStock(?callable $afterChunk = null)
     {
         $channableApiKey = Customsetting::get('channable_api_key');
         $channableCompanyId = Customsetting::get('channable_company_id');
         $channableProjectId = Customsetting::get('channable_project_id');
         if ($channableApiKey && $channableCompanyId && $channableProjectId) {
-            FeedExclusions::apply(Product::publicShowable())->chunk(50, function ($products) {
+            FeedExclusions::apply(Product::publicShowable())->chunk(50, function ($products) use ($afterChunk) {
                 $channableApiKey = Customsetting::get('channable_api_key');
                 $channableCompanyId = Customsetting::get('channable_company_id');
                 $channableProjectId = Customsetting::get('channable_project_id');
@@ -265,6 +268,10 @@ class Channable
                         ->json();
                 } catch (Exception $exception) {
                     $response = null;
+                }
+
+                if ($afterChunk) {
+                    $afterChunk($products->count());
                 }
             });
         }

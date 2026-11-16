@@ -20,6 +20,7 @@ use Filament\Infolists\Components\TextEntry;
 use Dashed\DashedCore\Traits\HasSettingsPermission;
 use Dashed\DashedEcommerceCore\Models\ProductGroup;
 use Dashed\DashedEcommerceChannable\Classes\Channable;
+use Dashed\DashedEcommerceChannable\Classes\FeedTask;
 use Dashed\DashedEcommerceChannable\Classes\FeedProgress;
 use Dashed\DashedEcommerceChannable\Jobs\CreateJSONFeedsJob;
 use Dashed\DashedEcommerceCore\Jobs\UpdateProductInformationJob;
@@ -186,6 +187,7 @@ class ChannableSettingsPage extends Page
                 ->disabled(fn () => FeedProgress::isActive())
                 ->action(function () {
                     FeedProgress::queue();
+                    FeedTask::start(auth()->user());
                     CreateJSONFeedsJob::dispatch(true)->onQueue('ecommerce');
 
                     Notification::make()
@@ -203,6 +205,7 @@ class ChannableSettingsPage extends Page
 
                     // The feed itself is written after the last product group, see the service provider.
                     FeedProgress::startWithProducts($productGroups->count());
+                    FeedTask::start(auth()->user(), $productGroups->count());
 
                     foreach ($productGroups as $productGroup) {
                         UpdateProductInformationJob::dispatch($productGroup, false)->onQueue('ecommerce');
