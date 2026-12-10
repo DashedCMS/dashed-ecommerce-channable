@@ -2,6 +2,15 @@
 
 All notable changes to `dashed-ecommerce-channable` will be documented in this file.
 
+## Unreleased
+
+### Added
+- `FeedHostGuard`: `CreateJSONFeedsJob` schrijft geen feedbestand en faalt met een duidelijke fout als `app.url` een lokale omgeving is (`.test`, `.local`, localhost, IP) of als een feedlink bij een andere host hoort dan `app.url` (www telt niet mee). Extra toegestane hosts via `config('dashed-ecommerce-channable.allowed_feed_hosts')`. Reden: een lokale run schreef via de gedeelde `dashed`-disk 1143 `https://lovora.test`-links in de live feed en Google Merchant Center keurde die producten af. Regels zonder of met een relatieve link tellen mee in een waarschuwing in de log, maar houden de feed niet tegen.
+- De job faalt direct (geen tien nieuwe pogingen) en een sync-run via `channable:create-json-feeds` stopt met de foutmelding.
+
+### Changed
+- `ChannableProductResource` gebruikt de eigen variant-URL (`getUrl(null, true)`), net als `ProductFeedResource` in ec-core.
+
 ## v4.7.0 - 2026-11-16
 
 ### Added

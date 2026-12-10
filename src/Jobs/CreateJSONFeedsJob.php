@@ -2,6 +2,7 @@
 
 namespace Dashed\DashedEcommerceChannable\Jobs;
 
+use RuntimeException;
 use Illuminate\Bus\Queueable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
@@ -14,6 +15,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Dashed\DashedCore\Models\BackgroundTask;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Dashed\DashedEcommerceChannable\Classes\FeedTask;
+use Dashed\DashedEcommerceChannable\Classes\FeedHostGuard;
 use Dashed\DashedEcommerceChannable\Classes\FeedProgress;
 use Dashed\DashedEcommerceChannable\Classes\FeedExclusions;
 
@@ -73,10 +75,31 @@ class CreateJSONFeedsJob implements ShouldQueue
 
         $task = FeedTask::forJob($tracked, $fingerprint['rows']);
 
-        $disk = Storage::disk('dashed');
+        try {
+            // Voor het eerste woord naar de bucket: een lokale site-URL of een
+            // link naar een andere host laat de job falen, zonder te schrijven.
+            $guard = FeedHostGuard::fromConfig();
 
-        foreach ($locales as $localeId) {
-            $this->writeLocale($disk, $localeId, $tracked, $task);
+            $disk = Storage::disk('dashed');
+
+            foreach ($locales as $localeId) {
+                $this->writeLocale($disk, $localeId, $tracked, $task, $guard);
+            }
+        } catch (RuntimeException $exception) {
+            // Een tweede poging geeft hetzelfde antwoord, dus niet tien keer proberen.
+            // Zonder queue-job (channable:create-json-feeds draait sync) roept niemand
+            // failed() aan; dan doen we dat zelf, en de uitzondering stopt het commando.
+            if ($this->job) {
+                $this->job->fail($exception);
+            } else {
+                $this->failed($exception);
+            }
+
+            throw $exception;
+        }
+
+        if ($guard->withoutHost() > 0) {
+            logger()->warning('Channable-feed bevat regels zonder bruikbare link', ['aantal' => $guard->withoutHost()]);
         }
 
         Cache::forever(self::FINGERPRINT_KEY, $fingerprint);
@@ -92,7 +115,7 @@ class CreateJSONFeedsJob implements ShouldQueue
      * Builds the feed in a temporary file and uploads it in one go: appending
      * to an S3 object downloads and re-uploads the whole file every time.
      */
-    private function writeLocale(Filesystem $disk, string $localeId, bool $tracked, ?BackgroundTask $task = null): void
+    private function writeLocale(Filesystem $disk, string $localeId, bool $tracked, ?BackgroundTask $task, FeedHostGuard $guard): void
     {
         $stream = fopen('php://temp/maxmemory:' . (8 * 1024 * 1024), 'w+b');
         fwrite($stream, '[');
@@ -100,11 +123,13 @@ class CreateJSONFeedsJob implements ShouldQueue
 
         $this->feedRows([$localeId])
             ->select('feed.product_id', 'feed.payload')
-            ->chunkById(2000, function ($rows) use ($stream, &$first, $tracked, $task) {
+            ->chunkById(2000, function ($rows) use ($stream, &$first, $tracked, $task, $guard) {
                 foreach ($rows as $row) {
                     if (empty($row->payload)) {
                         continue;
                     }
+
+                    $guard->assertPayload($row->payload, $row->product_id);
 
                     fwrite($stream, $first ? $row->payload : ',' . $row->payload);
                     $first = false;

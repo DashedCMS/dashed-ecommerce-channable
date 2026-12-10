@@ -128,7 +128,8 @@ class ChannableProductResource extends JsonResource
             'id' => $product->id,
             'product_group_id' => $product->product_group_id ?? ($product->productGroup->id ?? null),
             'title' => $product->name,
-            'link' => url($product->getUrl()),
+            // Een feed wijst elke variant naar zijn eigen pagina, ook bij een groep met only_show_parent_product.
+            'link' => url($product->getUrl(null, true)),
             'price' => $product->currentPrice,
             'sale_price' => $product->discountPrice,
             'availability' => (bool) $availability,
