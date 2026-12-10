@@ -176,6 +176,8 @@ class CreateJSONFeedsJob implements ShouldQueue
         $query = DB::table('dashed__product_feed_data as feed')
             ->join('dashed__products as product', 'product.id', '=', 'feed.product_id')
             ->whereNull('product.deleted_at')
+            // A product that was hidden after its feed row was built keeps that row; it must not reach any channel.
+            ->where('product.public', 1)
             ->whereIn('feed.locale', $locales);
 
         return FeedExclusions::apply($query, 'product.product_group_id');

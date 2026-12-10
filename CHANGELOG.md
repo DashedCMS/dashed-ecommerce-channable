@@ -2,6 +2,11 @@
 
 All notable changes to `dashed-ecommerce-channable` will be documented in this file.
 
+## v4.8.1 - 2026-12-10
+
+### Fixed
+- `CreateJSONFeedsJob` neemt alleen openbare producten (`public = 1`) op. Een product dat na het bouwen van zijn feedrij op niet-openbaar werd gezet, bleef in de feed staan (en kreeg bij Google 'Productpagina niet beschikbaar' of een redirect). Zo stonden 15 verborgen familiebeeldjes-varianten in de feed.
+
 ## v4.8.0 - 2026-12-10
 
 ### Added
