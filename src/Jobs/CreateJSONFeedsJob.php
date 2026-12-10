@@ -15,8 +15,8 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Dashed\DashedCore\Models\BackgroundTask;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Dashed\DashedEcommerceChannable\Classes\FeedTask;
-use Dashed\DashedEcommerceChannable\Classes\FeedHostGuard;
 use Dashed\DashedEcommerceChannable\Classes\FeedProgress;
+use Dashed\DashedEcommerceChannable\Classes\FeedHostGuard;
 use Dashed\DashedEcommerceChannable\Classes\FeedExclusions;
 
 class CreateJSONFeedsJob implements ShouldQueue
