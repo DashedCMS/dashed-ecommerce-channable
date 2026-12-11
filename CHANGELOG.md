@@ -2,6 +2,11 @@
 
 All notable changes to `dashed-ecommerce-channable` will be documented in this file.
 
+## v4.9.1 - 2026-12-11
+
+### Fixed
+- `FeedHostGuard` laat links naar elk domein uit `dashed__site_domains` toe. Voorheen faalde de feed met "product linkt naar lovoraliving.de, terwijl de site lovora.nl is" zodra een site een tweede domein kreeg.
+
 ## v4.9.0 - 2026-12-11
 
 ### Added

@@ -29,7 +29,11 @@ class FeedHostGuard
     public function __construct(?string $appUrl = null, ?array $allowedHosts = null)
     {
         $appUrl ??= (string) config('app.url');
-        $allowedHosts ??= (array) config('dashed-ecommerce-channable.allowed_feed_hosts', []);
+        // Een domein uit dashed__site_domains (lovoraliving.de bij Lovora) hoort bij deze installatie.
+        $allowedHosts = array_merge(
+            $allowedHosts ?? (array) config('dashed-ecommerce-channable.allowed_feed_hosts', []),
+            self::siteDomainHosts()
+        );
 
         $this->expectedHost = self::normalizeHost((string) parse_url($appUrl, PHP_URL_HOST));
         $this->allowedHosts = array_values(array_filter(array_map(
@@ -38,6 +42,20 @@ class FeedHostGuard
         )));
 
         $this->assertSiteUrlIsProduction($appUrl);
+    }
+
+    /** @return list<string> */
+    private static function siteDomainHosts(): array
+    {
+        if (! class_exists(\Dashed\DashedCore\Classes\SiteDomains::class)) {
+            return [];
+        }
+
+        try {
+            return array_values(array_map('strval', array_keys(\Dashed\DashedCore\Classes\SiteDomains::all())));
+        } catch (\Throwable) {
+            return [];
+        }
     }
 
     public static function fromConfig(): self
