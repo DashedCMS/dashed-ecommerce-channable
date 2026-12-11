@@ -6,6 +6,7 @@ use RuntimeException;
 use Illuminate\Bus\Queueable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
+use Dashed\DashedCore\Classes\Sites;
 use Dashed\DashedCore\Classes\Locales;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Storage;
@@ -85,6 +86,27 @@ class CreateJSONFeedsJob implements ShouldQueue
             foreach ($locales as $localeId) {
                 $this->writeLocale($disk, $localeId, $tracked, $task, $guard);
             }
+
+            // Sites met eigen prijs, voorraad of zichtbaarheid krijgen een eigen
+            // bestand, met de links van hun eigen domein.
+            $own = $this->sitesWithOwnFeed();
+
+            // Een site zonder afwijkingen krijgt het basisbestand weer.
+            foreach (Sites::getSites() as $site) {
+                if (! isset($own[(string) $site['id']])) {
+                    foreach (Locales::getLocalesForSite((string) $site['id']) as $localeRow) {
+                        $disk->delete("channable-feeds/channable-feed-{$site['id']}-{$localeRow['id']}.json");
+                    }
+                }
+            }
+
+            foreach ($own as $siteId => $siteLocales) {
+                $siteGuard = new FeedHostGuard(Sites::rootUrl($siteId));
+
+                foreach ($siteLocales as $localeId) {
+                    $this->writeLocale($disk, $localeId, false, null, $siteGuard, $siteId);
+                }
+            }
         } catch (RuntimeException $exception) {
             // Een tweede poging geeft hetzelfde antwoord, dus niet tien keer proberen.
             // Zonder queue-job (channable:create-json-feeds draait sync) roept niemand
@@ -115,14 +137,31 @@ class CreateJSONFeedsJob implements ShouldQueue
      * Builds the feed in a temporary file and uploads it in one go: appending
      * to an S3 object downloads and re-uploads the whole file every time.
      */
-    private function writeLocale(Filesystem $disk, string $localeId, bool $tracked, ?BackgroundTask $task, FeedHostGuard $guard): void
+    private function writeLocale(Filesystem $disk, string $localeId, bool $tracked, ?BackgroundTask $task, FeedHostGuard $guard, ?string $siteId = null): void
     {
         $stream = fopen('php://temp/maxmemory:' . (8 * 1024 * 1024), 'w+b');
         fwrite($stream, '[');
         $first = true;
 
-        $this->feedRows([$localeId])
-            ->select('feed.product_id', 'feed.payload')
+        $query = $this->feedRows([$localeId]);
+
+        if ($siteId !== null) {
+            // De regel van de site zelf waar die er is, anders de basisregel.
+            $query->leftJoin('dashed__product_feed_data as site_feed', function ($join) use ($siteId) {
+                $join->on('site_feed.product_id', '=', 'feed.product_id')
+                    ->on('site_feed.locale', '=', 'feed.locale')
+                    ->where('site_feed.site_id', '=', $siteId);
+            })
+                ->whereJsonContains('product.site_ids', $siteId)
+                ->whereNotExists(function ($q) use ($siteId) {
+                    $q->select(DB::raw(1))->from('dashed__product_site as ps')
+                        ->whereColumn('ps.product_id', 'feed.product_id')
+                        ->where('ps.site_id', $siteId)
+                        ->where('ps.public', 0);
+                });
+        }
+
+        $query->select('feed.product_id', DB::raw($siteId !== null ? 'COALESCE(site_feed.payload, feed.payload) as payload' : 'feed.payload'))
             ->chunkById(2000, function ($rows) use ($stream, &$first, $tracked, $task, $guard) {
                 foreach ($rows as $row) {
                     if (empty($row->payload)) {
@@ -145,7 +184,8 @@ class CreateJSONFeedsJob implements ShouldQueue
         fwrite($stream, ']');
         rewind($stream);
 
-        $disk->writeStream("channable-feeds/channable-feed-{$localeId}.json", $stream, [
+        $name = $siteId === null ? $localeId : "{$siteId}-{$localeId}";
+        $disk->writeStream("channable-feeds/channable-feed-{$name}.json", $stream, [
             'ContentType' => 'application/json',
         ]);
 
@@ -163,7 +203,12 @@ class CreateJSONFeedsJob implements ShouldQueue
             ->selectRaw('count(*) as row_count, max(feed.updated_at) as last_update, sum(feed.product_id) as product_sum')
             ->first();
 
+        $siteStats = self::hasSiteColumn()
+            ? DB::table('dashed__product_feed_data')->where('site_id', '!=', '')->selectRaw('count(*) as c, max(updated_at) as u')->first()
+            : null;
+
         return [
+            'sites' => $siteStats ? [(int) $siteStats->c, (string) $siteStats->u] : null,
             'locales' => $locales,
             'rows' => (int) $stats->row_count,
             'updated_at' => (string) $stats->last_update,
@@ -180,7 +225,39 @@ class CreateJSONFeedsJob implements ShouldQueue
             ->where('product.public', 1)
             ->whereIn('feed.locale', $locales);
 
+        if (self::hasSiteColumn()) {
+            $query->where('feed.site_id', '');
+        }
+
         return FeedExclusions::apply($query, 'product.product_group_id');
+    }
+
+    private static function hasSiteColumn(): bool
+    {
+        return \Illuminate\Support\Facades\Schema::hasColumn('dashed__product_feed_data', 'site_id');
+    }
+
+    /**
+     * Sites waarvoor minstens één feedregel afwijkt (kolom site_id gevuld).
+     *
+     * @return array<string, list<string>> site => talen
+     */
+    private function sitesWithOwnFeed(): array
+    {
+        if (! self::hasSiteColumn()) {
+            return [];
+        }
+
+        $siteIds = DB::table('dashed__product_feed_data')->where('site_id', '!=', '')->distinct()->pluck('site_id');
+        $result = [];
+
+        foreach ($siteIds as $siteId) {
+            if (Sites::exists($siteId)) {
+                $result[(string) $siteId] = collect(Locales::getLocalesForSite((string) $siteId))->pluck('id')->all();
+            }
+        }
+
+        return $result;
     }
 
     public function failed(\Throwable $exception): void
