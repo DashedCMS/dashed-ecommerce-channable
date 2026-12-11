@@ -2,6 +2,11 @@
 
 All notable changes to `dashed-ecommerce-channable` will be documented in this file.
 
+## v4.9.2 - 2026-12-11
+
+### Fixed
+- `FeedHostGuard` eist per taal het eigen domein als die taal er een heeft, in plaats van elk domein van de site toe te laten.
+
 ## v4.9.1 - 2026-12-11
 
 ### Fixed

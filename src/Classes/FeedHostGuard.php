@@ -85,7 +85,7 @@ class FeedHostGuard
      * Een regel zonder link of met een relatieve link telt mee in withoutHost(): Google
      * keurt die zelf af, en één lege regel is geen reden om de hele feed te laten staan.
      */
-    public function assertPayload(string $payload, int|string|null $productId = null): void
+    public function assertPayload(string $payload, int|string|null $productId = null, ?string $locale = null): void
     {
         $data = json_decode($payload, true);
         $data = is_array($data) ? $data : [];
@@ -97,6 +97,27 @@ class FeedHostGuard
             $this->withoutHost++;
 
             return;
+        }
+
+        // Heeft de taal een eigen domein (lovoraliving.de voor het Duits), dan hoort de link daar en
+        // nergens anders. Anders zou een Nederlandse link naar het Duitse domein, of andersom, het
+        // alarm van deze guard omzeilen.
+        $localeHost = $locale ? $this->hostForLocale($locale) : null;
+
+        if ($localeHost !== null) {
+            if ($host === $localeHost || in_array($host, self::configuredHosts(), true)) {
+                return;
+            }
+
+            throw new RuntimeException(sprintf(
+                'Feed niet geschreven: product %s (taal %s) linkt naar %s, terwijl die taal op %s hoort (%s). '
+                . 'Draai de feed alleen vanaf de omgeving waar de links bij horen.',
+                $productId ?? '?',
+                $locale,
+                $host,
+                $localeHost,
+                $link
+            ));
         }
 
         if ($host === $this->expectedHost || in_array($host, $this->allowedHosts, true)) {
@@ -111,6 +132,35 @@ class FeedHostGuard
             $this->expectedHost,
             $link
         ));
+    }
+
+    /** Het domein van een taal van deze site, of null als die taal geen eigen domein heeft. */
+    private function hostForLocale(string $locale): ?string
+    {
+        if (! class_exists(\Dashed\DashedCore\Classes\SiteDomains::class)) {
+            return null;
+        }
+
+        try {
+            $rows = collect(\Dashed\DashedCore\Classes\SiteDomains::all());
+            $own = $rows->first(fn ($row) => self::normalizeHost((string) $row['host']) === $this->expectedHost);
+            $row = $own
+                ? $rows->where('site_id', $own['site_id'])->where('locale', $locale)->sortByDesc('is_primary')->first()
+                : null;
+
+            return $row ? self::normalizeHost((string) $row['host']) : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /** @return list<string> */
+    private static function configuredHosts(): array
+    {
+        return array_values(array_filter(array_map(
+            fn ($host) => self::normalizeHost((string) $host),
+            (array) config('dashed-ecommerce-channable.allowed_feed_hosts', [])
+        )));
     }
 
     /** Aantal regels zonder (bruikbare) link tot nu toe. */

@@ -162,13 +162,13 @@ class CreateJSONFeedsJob implements ShouldQueue
         }
 
         $query->select('feed.product_id', DB::raw($siteId !== null ? 'COALESCE(site_feed.payload, feed.payload) as payload' : 'feed.payload'))
-            ->chunkById(2000, function ($rows) use ($stream, &$first, $tracked, $task, $guard) {
+            ->chunkById(2000, function ($rows) use ($stream, &$first, $tracked, $task, $guard, $localeId) {
                 foreach ($rows as $row) {
                     if (empty($row->payload)) {
                         continue;
                     }
 
-                    $guard->assertPayload($row->payload, $row->product_id);
+                    $guard->assertPayload($row->payload, $row->product_id, $localeId);
 
                     fwrite($stream, $first ? $row->payload : ',' . $row->payload);
                     $first = false;
