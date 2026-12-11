@@ -2,6 +2,13 @@
 
 All notable changes to `dashed-ecommerce-channable` will be documented in this file.
 
+## v4.9.0 - 2026-12-11
+
+### Added
+- Eigen feedbestand per site (`channable-feed-{site}-{taal}.json`) voor sites met afwijkende prijs, voorraad of zichtbaarheid.
+
+Vereist dashed-ecommerce-core >= 4.250 voor die bestanden.
+
 ## v4.8.1 - 2026-12-10
 
 ### Fixed
